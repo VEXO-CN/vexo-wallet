@@ -1,0 +1,48 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Styles/Themes/ThemeVariants.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/CaptionButtons.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/AdorningContentControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/AnimatedButton.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/ClipboardCopyButton.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/ContentArea.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/CopyableItem.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/CurrencyEntryBox.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/Dialog.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/DualCurrencyEntryBox.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/FadeOutTextControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/InfoMessage.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/LabelsItemsPresenter.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/NavBarItem.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/PreviewItem.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/PrivacyBar.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/PrivacyBarSegment.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/PrivacyContentControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/ProgressRing.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/ProgressRingArc.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/QuestionControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/StatusItem.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/SuggestionItem.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/TagControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/TextBox.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/TileControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/TileButton.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/TreeDataGrid.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/AmountControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/DummyRowsControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/Sorting/SortControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/ToggleRadioButton.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/ScrollBar.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/ContentControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/WalletIconControl.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/TagsBoxAutoCompleteBox.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/TagsBox.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/SubActionButton.axaml" />
+        <MergeResourceInclude Source="avares://WalletVexo.Fluent/Controls/Button.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+</Styles>

@@ -1,0 +1,185 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using NBitcoin;
+using WalletVexo.Blockchain.Keys;
+using WalletVexo.Blockchain.TransactionBuilding;
+using WalletVexo.Blockchain.TransactionOutputs;
+using WalletVexo.Blockchain.Transactions;
+using WalletVexo.Exceptions;
+using WalletVexo.Extensions;
+using WalletVexo.Fluent.ViewModels.Wallets.Send;
+using WalletVexo.Logging;
+using WalletVexo.Wallets;
+
+namespace WalletVexo.Fluent.Helpers;
+
+public static class TransactionHelpers
+{
+	public static UnsignedTransactionResult BuildTransaction(Wallet wallet, TransactionInfo transactionInfo)
+	{
+		if (transactionInfo.IsPayToMany)
+		{
+			return BuildPayToManyTransaction(wallet, transactionInfo);
+		}
+
+		if (transactionInfo.IsOptimized)
+		{
+			return wallet.BuildChangelessTransaction(
+				transactionInfo.Destination,
+				transactionInfo.Recipient,
+				transactionInfo.FeeRate,
+				transactionInfo.ChangelessCoins);
+		}
+
+		return wallet.BuildTransaction(
+			transactionInfo.Destination,
+			transactionInfo.Amount,
+			transactionInfo.Recipient,
+			transactionInfo.FeeRate,
+			transactionInfo.Coins,
+			transactionInfo.SubtractFee);
+	}
+
+	private static UnsignedTransactionResult BuildPayToManyTransaction(Wallet wallet, TransactionInfo transactionInfo)
+	{
+		var intent = BuildPayToManyIntent(transactionInfo);
+
+		return wallet.BuildTransaction(
+			payments: intent,
+			feeStrategy: FeeStrategy.CreateFromFeeRate(transactionInfo.FeeRate),
+			allowUnconfirmed: true,
+			allowedInputs: transactionInfo.Coins.Select(c => c.Outpoint));
+	}
+
+	public static bool TryBuildTransactionWithoutPrevTx(
+		KeyManager keyManager,
+		TransactionInfo transactionInfo,
+		ICoinsView allCoins,
+		IEnumerable<SmartCoin> allowedCoins,
+		string password,
+		out Money minimumAmount)
+	{
+		minimumAmount = transactionInfo.IsPayToMany ? transactionInfo.TotalAmount : transactionInfo.Amount;
+
+		try
+		{
+			PaymentIntent intent;
+			if (transactionInfo.IsPayToMany)
+			{
+				intent = BuildPayToManyIntent(transactionInfo);
+			}
+			else
+			{
+				intent = new PaymentIntent(
+					destination: transactionInfo.Destination,
+					amount: transactionInfo.Amount,
+					subtractFee: transactionInfo.SubtractFee,
+					label: transactionInfo.Recipient);
+			}
+
+			var network = keyManager.GetNetwork();
+			var builder = new TransactionFactory(network, keyManager, allCoins, new EmptyTransactionStore(network));
+
+			TransactionParameters parameters = new (
+				intent,
+				transactionInfo.FeeRate,
+				AllowUnconfirmed: true,
+				AllowDoubleSpend: false,
+				AllowedInputs: allowedCoins.Select(x => x.Outpoint),
+				OverrideFeeOverpaymentProtection: false);
+
+			builder.BuildTransaction(
+				parameters,
+				lockTimeSelector: () => LockTime.Zero); // Doesn't matter.
+
+			return true;
+		}
+		catch (InsufficientBalanceException ex)
+		{
+			minimumAmount = ex.Minimum;
+		}
+		catch (Exception)
+		{
+			// Ignore.
+		}
+
+		return false;
+	}
+
+	public static async Task<SmartTransaction> ParseTransactionAsync(string path, Network network)
+	{
+		var psbtBytes = await File.ReadAllBytesAsync(path);
+		PSBT psbt;
+
+		try
+		{
+			psbt = PSBT.Load(psbtBytes, network);
+		}
+		catch (Exception ex)
+		{
+			// Couldn't parse to PSBT with bytes, try parsing with string.
+			Logger.LogWarning($"Failed to load PSBT by bytes. Trying with string. {ex}");
+			var text = await File.ReadAllTextAsync(path);
+			text = text.Trim();
+			try
+			{
+				psbt = PSBT.Parse(text, network);
+			}
+			catch (Exception exc)
+			{
+				// Couldn't parse to PSBT with string. All else failed, try to build SmartTransaction and broadcast that.
+				Logger.LogWarning($"Failed to parse PSBT by string. Fall back to building SmartTransaction from the string. {exc}");
+				return new SmartTransaction(Transaction.Parse(text, network), Height.Unknown);
+			}
+		}
+
+		if (!psbt.IsAllFinalized())
+		{
+			psbt.Finalize();
+		}
+
+		return psbt.ExtractSmartTransaction();
+	}
+
+	internal static PaymentIntent BuildPayToManyIntent(TransactionInfo transactionInfo)
+	{
+		var requests = transactionInfo.AllRecipients
+			.Select((r, index) =>
+			{
+				bool subtractFee = index == 0 ? transactionInfo.SubtractFee : r.IsSubtractFee;
+				return new DestinationRequest(r.Destination, MoneyRequest.Create(r.Amount, subtractFee), r.Label);
+			})
+			.ToArray();
+
+		return new PaymentIntent(requests);
+	}
+
+	public static async Task<bool> ExportTransactionToBinaryAsync(UnsignedTransactionResult unsignedTransaction)
+	{
+		var psbtExtension = "psbt";
+		string initialFileName = unsignedTransaction.Transaction.GetHash().ToString();
+		var file = await FileDialogHelper.SaveFileAsync("Export transaction", new[] { psbtExtension }, initialFileName);
+		if (file is null)
+		{
+			return false;
+		}
+
+		var filePath = file.Path.LocalPath;
+
+		if (!string.IsNullOrWhiteSpace(filePath))
+		{
+			var ext = Path.GetExtension(filePath);
+			if (string.IsNullOrWhiteSpace(ext))
+			{
+				filePath = $"{filePath}.{psbtExtension}";
+			}
+			await File.WriteAllBytesAsync(filePath, unsignedTransaction.Psbt.ToBytes());
+
+			return true;
+		}
+
+		return false;
+	}
+}

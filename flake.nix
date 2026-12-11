@@ -1,0 +1,211 @@
+{
+  description = "Vexo Wallet flake";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+  outputs = { self, nixpkgs }:
+    let
+        pkgs = import nixpkgs { system = "x86_64-linux"; config.permittedInsecurePackages = ["python3.14-ecdsa-0.19.2"]; };
+        pkgsUnfree = import nixpkgs { system = "x86_64-linux"; config.permittedInsecurePackages = ["python3.14-ecdsa-0.19.2"]; config.allowUnfree = true; };
+        deployScript = pkgs.writeScriptBin "deploy" (builtins.readFile ./Contrib/deploy.sh);
+        gitRev = if (builtins.hasAttr "rev" self) then self.rev else "dirty";
+        buildVexoModule = pkgs.buildDotnetModule {
+          pname = "vexo";
+          version = "2.0.0-${builtins.substring 0 8 (self.lastModifiedDate or self.lastModified or "19700101")}-${gitRev}";
+          nugetDeps = ./deps.json; # nix build .#packages.x86_64-linux.all.passthru.fetch-deps
+          dotnetFlags = [ "-p:CommitHash=${gitRev}"];
+          dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
+          dotnet-runtime = pkgs.dotnetCorePackages.aspnetcore_11_0;
+
+          src = ./.;
+        };
+
+        # Common build settings for all configurations
+        commonBuildAttrs = rec {
+          pname = "WalletVexo";
+          projectFile = [
+             "WalletVexo.Coordinator/WalletVexo.Coordinator.csproj"
+             "WalletVexo.Fluent.Desktop/WalletVexo.Fluent.Desktop.csproj"];
+          executables = [
+            "WalletVexo.Coordinator"
+            "WalletVexo.Fluent.Desktop" ];
+          runtimeDeps = with pkgs; [
+             pkgs.openssl pkgs.zlib
+             # for client
+             tor hwi bitcoind
+             xorg.libX11 xorg.libXrandr xorg.libX11.dev xorg.libICE xorg.libSM fontconfig.lib ];
+
+          # Disable parallel builds to avoid Avalonia resource file locking issues
+          enableParallelBuilding = false;
+
+          # wrap manually, because we want not so ugly executable names
+          dontDotnetFixup = true;
+
+          preFixup = ''
+            wrapDotnetProgram $out/lib/${pname}/WalletVexo.Fluent.Desktop $out/bin/vexo
+            wrapDotnetProgram $out/lib/${pname}/WalletVexo.Coordinator $out/bin/vexo-coordinator
+          '';
+
+          binaries = "BundledApps/Binaries/linux-x64";
+          bundledApps = "./WalletVexo/${binaries}";
+          bundledAppsIntegrationTest = "./WalletVexo.IntegrationTests/${binaries}";
+          preBuild = ''
+            cp -r ${pkgs.tor}/bin/tor ${bundledApps}/Tor/tor
+            cp ${pkgs.hwi}/bin/hwi ${bundledApps}/hwi
+            cp ${pkgs.bitcoind}/bin/bitcoind ${bundledAppsIntegrationTest}/bitcoind
+          '';
+        };
+
+        # Build everything and run unit tests (default CI target)
+        buildWithUnitTests = buildVexoModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            dotnet test --project WalletVexo.Tests/WalletVexo.Tests.csproj \
+              --no-build \
+              --configuration Release \
+              --filter-namespace "*UnitTests*" \
+              --no-progress \
+              --no-ansi \
+              --output Detailed
+            runHook postCheck
+          '';
+        });
+
+        # Build everything and run integration tests
+        buildWithIntegrationTests = buildVexoModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            dotnet test --project WalletVexo.IntegrationTests/WalletVexo.IntegrationTests.csproj \
+              --no-build \
+              --configuration Release \
+              --no-progress \
+              --no-ansi \
+              --output Detailed
+            runHook postCheck
+          '';
+        });
+
+        # Build everything and run all tests (unit + integration)
+        buildWithAllTests = buildVexoModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            dotnet test --project WalletVexo.Tests/WalletVexo.Tests.csproj \
+              --filter-namespace "*UnitTests*" \
+              --no-build \
+              --configuration Release \
+              --no-progress \
+              --no-ansi \
+              --output Detailed
+            dotnet test --project WalletVexo.IntegrationTests/WalletVexo.IntegrationTests.csproj \
+              --no-build \
+              --configuration Release \
+              --no-progress \
+              --no-ansi \
+              --output Detailed
+            runHook postCheck
+          '';
+        });
+
+        # dotnet trace
+        dotnet-trace = pkgs.buildDotnetGlobalTool {
+          pname = "dotnet-trace";
+          nugetName = "dotnet-trace";
+          version = "8.0.510501";
+          nugetSha256 = "sha256-Kt5x8n5Q0T+BaTVufhsyjXbi/BlGKidb97DWSbI6Iq8=";
+          dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
+        };
+        # dotnet dump
+        dotnet-dump = pkgs.buildDotnetGlobalTool {
+          pname = "dotnet-dump";
+          nugetName = "dotnet-dump";
+          version = "8.0.510501";
+          nugetSha256 = "sha256-H7Z4EA/9G3DvVuXbnQJF7IJMEB2SkzRjTAL3eZMqCpI=";
+          dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
+        };
+        # dotnet counters
+        dotnet-counters = pkgs.buildDotnetGlobalTool {
+          pname = "dotnet-counters";
+          nugetName = "dotnet-counters";
+          version = "8.0.510501";
+          nugetSha256 = "sha256-gAexbRzKP/8VPhFy2OqnUCp6ze3CkcWLYR1nUqG71PI=";
+          dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
+        };
+        # dotnet gcdump
+        dotnet-gcdump = pkgs.buildDotnetGlobalTool {
+          pname = "dotnet-gcdump";
+          nugetName = "dotnet-gcdump";
+          version = "8.0.510501";
+          nugetSha256 = "sha256-y10InQA1sAvFYrRe+7I2+txKOvu1qQ1ii/7DnXvipxM=";
+          dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
+        };
+
+        vexo-shell =
+          with {
+            libs = with pkgs; [
+              xorg.libX11
+              xorg.libXrandr
+              xorg.libX11.dev
+              xorg.libICE
+              xorg.libSM
+              pkgs.zlib
+              fontconfig.lib
+            ];
+            skiaSharp=toString ./. + "/WalletVexo.Fluent.Desktop/bin/Debug/net11.0/runtimes/linux-x64/native";
+          };
+          pkgs.mkShell {
+            name = "vexo-shell";
+            buildInputs = libs;
+            packages = [
+              pkgs.dotnetCorePackages.sdk_11_0
+
+              # tools
+              dotnet-trace
+              dotnet-dump
+              dotnet-gcdump
+              dotnet-counters
+
+              # dependencies
+              pkgs.bitcoind
+              pkgs.tor
+              pkgs.hwi
+
+              # IDE
+              pkgsUnfree.jetbrains.rider
+
+              # Claude code
+              pkgsUnfree.claude-code
+              pkgs.python314 # claude loves python
+           ];
+
+            DOTNET_CLI_TELEMETRY_OPTOUT = 1;
+            AVALONIA_TELEMETRY_OPTOUT=1;
+            DOTNET_NOLOGO = 1;
+            DOTNET_ROOT = "${pkgs.dotnetCorePackages.sdk_11_0}";
+            DOTNET_GLOBAL_TOOLS_PATH = "${builtins.getEnv "HOME"}/.dotnet/tools";
+            #DOTNET_ROLL_FORWARD = "latestPatch";
+            LD_LIBRARY_PATH = "${skiaSharp};${pkgs.lib.makeLibraryPath libs}";
+            BUNDLED_APPS_BINARIES_PATH = "WalletVexo/BundledApps/Binaries/linux-x64";
+            BUNDLED_APPS_INTEGRATION_TEST_BINARIES_PATH = "WalletVexo.IntegrationTests/BundledApps/Binaries/linux-x64";
+
+            shellHook = ''
+              export PATH="$PATH:$DOTNET_GLOBAL_TOOLS_PATH"
+              cp $(which tor) "$BUNDLED_APPS_BINARIES_PATH/Tor/"
+              cp $(which hwi) "$BUNDLED_APPS_BINARIES_PATH/hwi"
+              cp $(which bitcoind) "$BUNDLED_APPS_INTEGRATION_TEST_BINARIES_PATH/"
+
+              export PS1='\n\[\033[1;34m\][Vexo:\w]\$\[\033[0m\] '
+            '';
+        };
+    in
+    {
+      packages.x86_64-linux = {
+        default = buildWithUnitTests;
+        unit-tests = buildWithUnitTests;
+        integration-tests = buildWithIntegrationTests;
+        all = buildWithAllTests;
+      };
+      devShells.x86_64-linux.default = vexo-shell;
+    };
+}
